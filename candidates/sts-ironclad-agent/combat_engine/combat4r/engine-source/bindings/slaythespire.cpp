@@ -644,6 +644,30 @@ PYBIND11_MODULE(slaythespire, m) {
 
     pybind11::class_<GameContext> gameContext(m, "GameContext");
     gameContext.def(pybind11::init<CharacterClass, std::uint64_t, int>())
+        .def("living_wall_options", [](const GameContext &gc) {
+            // EventForesight and Foresight.GridNote show each target from the
+            // same miscRng position. Never advance a stream in the real run.
+            if (gc.curEvent != Event::LIVING_WALL ||
+                (gc.screenState != ScreenState::EVENT_SCREEN &&
+                 !(gc.screenState == ScreenState::CARD_SELECT &&
+                   (gc.info.selectScreenType == CardSelectScreenType::REMOVE ||
+                    gc.info.selectScreenType == CardSelectScreenType::TRANSFORM)))) {
+                throw std::invalid_argument("Expected Living Wall event or target grid");
+            }
+            GameContext copy = gc;
+            if (copy.screenState == ScreenState::EVENT_SCREEN) copy.chooseEventOption(1);
+            pybind11::list options;
+            for (const auto &target : copy.info.toSelectCards) {
+                auto rng = copy.miscRng;
+                const auto result = copy.getTransformedCard(rng, target.card.id);
+                const bool blocked = result.getType() == CardType::CURSE &&
+                    copy.hasRelic(RelicId::OMAMORI) &&
+                    copy.relics.getRelicValue(RelicId::OMAMORI) > 0;
+                options.append(pybind11::make_tuple(target.deckIdx, target.card,
+                    copy.previewObtainCard(result), blocked));
+            }
+            return options;
+        }, "Living Wall only: (master deck index, cost card, result after eggs, blocked by Omamori)")
         .def("pick_reward_card", &sts::py::pickRewardCard, "choose to obtain the card at the specified index in the card reward list")
         .def("skip_reward_cards", &sts::py::skipRewardCards, "choose to skip the card reward (increases max_hp by 2 with singing bowl)")
         .def("claim_potion_reward", &GameContext::claimPotionReward, pybind11::arg("index"),
