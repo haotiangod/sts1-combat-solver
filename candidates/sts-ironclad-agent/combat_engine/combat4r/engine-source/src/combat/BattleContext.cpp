@@ -198,16 +198,10 @@ void BattleContext::initRelics(const GameContext &gc, int extraOpeningDraw) {
                 break;
 
             case R::INSERTER: {
-                // Inserter.atTurnStart adds one counter per turn, but treats a counter of -1 as
-                // "one short of firing" and then adds two, so the counter only reaches 2 on the
-                // turn after an odd number of starts. Carrying the counter between fights keeps
-                // that parity; a counter of 0 here means 1 on the next start.
-                if (r.data) {
-                    p.inserterCounter = 2;
-                    p.increaseOrbSlots(1);
-                } else {
-                    p.inserterCounter = 0;
-                }
+                // AbstractRoom.update runs atTurnStart on the opening hand too.
+                // Inserter.onEquip starts at 0. Only a carried 1 fires here.
+                p.inserterCounter = r.data == 1 ? 0 : 1;
+                if (r.data == 1) p.increaseOrbSlots(1);
                 break;
             }
 

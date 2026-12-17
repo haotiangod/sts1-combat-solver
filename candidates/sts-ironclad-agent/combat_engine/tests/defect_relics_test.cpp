@@ -192,26 +192,31 @@ int main() {
         check(bc.player.orbSlots == 6, "Runic Capacitor should raise slots from 3 to 6");
     }
     {
-        // Inserter.atTurnStart counts turns and adds a slot when the counter reaches
-        // 2, so it fires on the second player turn and every second turn after.
-        BattleContext bc = freshBattleWithRelic(R::INSERTER);
-        const int startSlots = bc.player.orbSlots;
-        bc.afterMonsterTurns();
-        drain(bc);
-        check(bc.player.orbSlots == startSlots,
-              "Inserter must not fire on the first player turn");
-        bc.afterMonsterTurns();
-        drain(bc);
-        check(bc.player.orbSlots == startSlots + 1,
-              "Inserter should add one slot on the second player turn");
-        bc.afterMonsterTurns();
-        drain(bc);
-        check(bc.player.orbSlots == startSlots + 1,
-              "Inserter must not fire twice in a row");
-        bc.afterMonsterTurns();
-        drain(bc);
-        check(bc.player.orbSlots == startSlots + 2,
-              "Inserter should fire again on the fourth player turn");
+        // AbstractRoom.update invokes the first atTurnStart before player input.
+        // Run three turns twice. The next battle resets slots, but keeps parity.
+        GameContext game(CharacterClass::DEFECT, 123, 20);
+        game.regainControlAction = [](GameContext&) {};
+        game.obtainRelic(R::INSERTER);
+        for (int fight = 0; fight < 2; ++fight) {
+            BattleContext bc;
+            bc.init(game, MonsterEncounter::CULTIST);
+            for (int turn = 1; turn <= 3; ++turn) {
+                if (turn > 1) {
+                    bc.afterMonsterTurns();
+                    drain(bc);
+                }
+                check(bc.player.orbSlots == 3 + (fight + turn) / 2,
+                      "Inserter must fire every second player turn across battles");
+                check(bc.player.inserterCounter == (fight + turn) % 2,
+                      "Inserter must count the opening turn and reset on trigger");
+            }
+            bc.updateRelicsOnExit(game);
+        }
+        game.relics.relics.back().data = -1;
+        BattleContext fallback;
+        fallback.init(game, MonsterEncounter::CULTIST);
+        check(fallback.player.orbSlots == 3 && fallback.player.inserterCounter == 1,
+              "Inserter -1 sentinel advances to 1 without firing");
     }
     {
         // FrozenCore.onPlayerEndTurn channels a Frost orb when a slot is free, and
